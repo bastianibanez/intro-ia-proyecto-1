@@ -1,4 +1,9 @@
-from typing import List, Tuple
+from typing import List, Literal, Tuple
+
+## Qué movimientos son inválidos?
+## A: Izquierda, fila < 1, fila > n
+## B: Abajo, columna < 1, columna > n
+## Todos: Casilla ocupada
 
 
 class Ficha:
@@ -7,12 +12,45 @@ class Ficha:
         self.pos_fila = pos_fila
         self.pos_columna = pos_columna
 
+    def posicion_destino(
+        self, direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"]
+    ) -> Tuple[int, int]:
+        match direccion_movimiento:
+            case "arriba":
+                return (self.pos_fila - 1, self.pos_columna)
+            case "abajo":
+                return (self.pos_fila + 1, self.pos_columna)
+            case "izquierda":
+                return (self.pos_fila, self.pos_columna - 1)
+            case "derecha":
+                return (self.pos_fila, self.pos_columna + 1)
+
+    def mover_ficha(
+        self, direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"]
+    ) -> None:
+        self.pos_fila, self.pos_columna = self.posicion_destino(direccion_movimiento)
+
     def __str__(self) -> str:
         return f"({self.pos_fila}, {self.pos_columna})"
 
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Ficha):
+            return False
+
+        if not self.letra == other.letra:
+            return False
+
+        if not self.pos_fila == other.pos_fila:
+            return False
+
+        if not self.pos_columna == other.pos_columna:
+            return False
+
+        return True
+
 
 class Jugador:
-    def __init__(self, letra: str):
+    def __init__(self, letra: str) -> None:
         self.letra: str = letra.upper()
         self.fichas: List[Ficha] = []
 
@@ -21,8 +59,24 @@ class Jugador:
 
         self.posiciones_anteriores: List[List[List[str]]] = []
 
-    def agregar_ficha(self, pos_fila: int, pos_columna: int):
+    def agregar_ficha(self, pos_fila: int, pos_columna: int) -> None:
         self.fichas.append(Ficha(self.letra, pos_fila, pos_columna))
+
+    def tiene_ficha(self, ficha: Ficha) -> bool:
+        for f in self.fichas:
+            if f == ficha:
+                return True
+        return False
+
+    def get_ficha(self, pos_fila, pos_columna) -> Ficha:
+        ficha = Ficha(self.letra, pos_fila, pos_columna)
+        for f in self.fichas:
+            if f == ficha:
+                return f
+        raise ValueError("Ficha no existe")
+
+    def retirar_ficha(self, ficha):
+        self.fichas = [f for f in self.fichas if not f == ficha]
 
     def __str__(self) -> str:
         out = f"Fichas Jugador {self.letra}:"
@@ -40,9 +94,7 @@ class Juego:
             raise ValueError("La dimension del tablero debe ser mayor o igual a 4")
 
         self.dimension_tablero = dimension_tablero
-        self.tablero = [
-            ["." for _ in range(dimension_tablero)] for _ in range(dimension_tablero)
-        ]
+        self._reset_tablero()
 
         self.jugador_a: Jugador = jugador_a
         self.jugador_b: Jugador = jugador_b
@@ -53,13 +105,16 @@ class Juego:
         for i in range(dimension_tablero - 1):
             self.jugador_b.agregar_ficha(self.dimension_tablero - 1, i + 1)
 
-        self.update_tablero()
+        self._update_tablero()
 
-    def update_tablero(self):
+    def _reset_tablero(self):
         self.tablero = [
             ["." for _ in range(self.dimension_tablero)]
             for _ in range(self.dimension_tablero)
         ]
+
+    def _update_tablero(self):
+        self._reset_tablero()
 
         for ficha in self.jugador_a.fichas:
             fil, col = ficha.pos_fila, ficha.pos_columna
@@ -70,48 +125,82 @@ class Juego:
             self.tablero[fil][col] = self.jugador_b.letra
 
     def mover_ficha(
-        self, jugador: Jugador, posicion_ficha: Tuple[int, int], movimiento: str
+        self,
+        jugador: Jugador,
+        fila_ficha: int,
+        columna_ficha: int,
+        direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"],
     ):
-        movimiento = movimiento.lower()
-        if movimiento not in ["arriba", "abajo", "izquierda", "derecha"]:
-            raise ValueError("Direccion Invalida")
+        fila_ficha, columna_ficha = fila_ficha - 1, columna_ficha - 1
+        ficha = jugador.get_ficha(fila_ficha, columna_ficha)
 
-        if jugador.letra == "A" and movimiento == "izquierda":
-            raise ValueError("Direccion Invalida")
+        if not self._es_movimiento_valido(jugador, ficha, direccion_movimiento):
+            raise ValueError("Movimiento Invalido")
 
-        if jugador.letra == "B" and movimiento == "abajo":
-            raise ValueError("Direccion Invalida")
+        if self._debe_retirar_ficha(jugador, ficha, direccion_movimiento):
+            jugador.retirar_ficha(ficha)
 
-        for ficha in jugador.fichas:
-            if (ficha.pos_fila, ficha.pos_columna) == posicion_ficha:
-                ficha_obj = ficha
-                break
-            raise ValueError("Ficha inválida")
+        ficha.mover_ficha(direccion_movimiento)
+        self._update_tablero()
 
-        match movimiento:
-            case "arriba":
-                fil_obj, col_obj = ficha_obj.pos_fila - 1, ficha_obj.pos_columna
-            case "abajo":
-                fil_obj, col_obj = ficha_obj.pos_fila + 1, ficha_obj.pos_columna
-            case "izquierda":
-                fil_obj, col_obj = ficha_obj.pos_fila, ficha_obj.pos_columna - 1
-            case "derecha":
-                fil_obj, col_obj = ficha_obj.pos_fila, ficha_obj.pos_columna + 1
+    def _debe_retirar_ficha(
+        self,
+        jugador: Jugador,
+        ficha: Ficha,
+        direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"],
+    ) -> bool:
+        fila_destino, columna_destino = ficha.posicion_destino(direccion_movimiento)
 
-        if fil_obj >= self.dimension_tablero or col_obj >= self.dimension_tablero:
-            raise ValueError("Destino invalido")
+        if jugador.letra == "A" and columna_destino == self.dimension_tablero:
+            return True
 
-        print(f"{fil_obj=}, {col_obj=}")
+        if jugador.letra == "B" and fila_destino == -1:
+            return True
+        return False
 
-        for ficha in jugador_a.fichas + jugador_b.fichas:
-            if ficha.pos_fila == fil_obj and ficha.pos_columna == col_obj:
-                raise ValueError("Movimiento Invalido")
+    def _es_casilla_libre(self, fila: int, columna: int):
+        for ficha in self.jugador_a.fichas + self.jugador_b.fichas:
+            if fila == ficha.pos_fila and columna == ficha.pos_columna:
+                return False
+        return True
 
-        ficha_obj.pos_fila = fil_obj
-        ficha_obj.pos_columna = col_obj
+    def _es_movimiento_valido(
+        self,
+        jugador: Jugador,
+        ficha: Ficha,
+        direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"],
+    ) -> bool:
+        if not jugador.tiene_ficha(ficha):
+            return False
 
-        self.update_tablero()
-        [print(ficha) for ficha in jugador_a.fichas]
+        if jugador.letra == "A" and direccion_movimiento == "izquierda":
+            return False
+
+        if jugador.letra == "B" and direccion_movimiento == "abajo":
+            return False
+
+        fila_objetivo, columna_objetivo = ficha.posicion_destino(direccion_movimiento)
+
+        if not self._es_casilla_libre(fila_objetivo, columna_objetivo):
+            return False
+
+        if jugador.letra == "A" and (
+            not 0 <= fila_objetivo < self.dimension_tablero
+            or not 0
+            <= columna_objetivo
+            <= self.dimension_tablero  # <= porque puede salir por la derecha
+        ):
+            return False
+
+        if jugador.letra == "B" and (
+            not -1  # -1 porque puede salir por arriba
+            <= fila_objetivo
+            < self.dimension_tablero
+            or not 0 <= columna_objetivo < self.dimension_tablero
+        ):
+            return False
+
+        return True
 
     def __str__(self) -> str:
         out = "  "
@@ -127,8 +216,22 @@ class Juego:
         return out
 
 
-jugador_a = Jugador("a")
-jugador_b = Jugador("b")
-juego = Juego(6, jugador_a, jugador_b)
+if __name__ == "__main__":
+    jugador_a = Jugador("a")
+    jugador_b = Jugador("b")
+    juego = Juego(6, jugador_a, jugador_b)
 
-print(juego)
+    juego.mover_ficha(jugador_a, 1, 1, "derecha")
+    juego.mover_ficha(jugador_a, 1, 2, "derecha")
+    juego.mover_ficha(jugador_a, 1, 3, "derecha")
+    juego.mover_ficha(jugador_a, 1, 4, "derecha")
+    juego.mover_ficha(jugador_a, 1, 5, "abajo")
+    juego.mover_ficha(jugador_a, 2, 5, "arriba")
+
+    juego.mover_ficha(jugador_b, 6, 5, "arriba")
+    juego.mover_ficha(jugador_b, 5, 5, "arriba")
+    juego.mover_ficha(jugador_b, 4, 5, "arriba")
+    juego.mover_ficha(jugador_b, 3, 5, "arriba")
+    juego.mover_ficha(jugador_b, 2, 5, "arriba")
+
+    print(juego)

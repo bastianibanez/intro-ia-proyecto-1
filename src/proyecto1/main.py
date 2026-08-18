@@ -5,6 +5,13 @@ from typing import List, Literal, Tuple, get_args
 ## B: Abajo, columna < 1, columna > n
 ## Todos: Casilla ocupada
 
+#  TODO:
+# - Agregar deteccion de empate
+# - Agregar deteccion de ganador
+# - Implementar loop de juego
+# - Implementar seleccion de casillas por input()
+# - Implementar movimiento de fichas por input()
+
 Direccion = Literal["arriba", "abajo", "izquierda", "derecha"]
 DIRECCIONES: tuple[Direccion, ...] = get_args(Direccion)
 
@@ -202,6 +209,25 @@ class Juego:
                     return True
         return False
 
+    def _es_empate(self) -> bool:
+        raise NotImplementedError("Falta implementar deteccion de empates")
+
+    def _es_fin_juego(self) -> bool:
+        if len(self.jugador_a.fichas) == 0:
+            return True
+        if not self._existen_movimiento_validos(jugador_a):
+            return True
+
+        if len(self.jugador_b.fichas) == 0:
+            return True
+        if not self._existen_movimiento_validos(jugador_b):
+            return True
+
+        # if self._es_empate():
+        # return True
+
+        return False
+
     def __str__(self) -> str:
         out = "  "
         for i in range(self.dimension_tablero):
@@ -232,6 +258,5 @@ if __name__ == "__main__":
     juego.mover_ficha(jugador_b, 5, 5, "arriba")
     juego.mover_ficha(jugador_b, 4, 5, "arriba")
     juego.mover_ficha(jugador_b, 3, 5, "arriba")
-    juego.mover_ficha(jugador_b, 2, 5, "arriba")
 
     print(juego)

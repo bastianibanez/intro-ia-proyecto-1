@@ -1,9 +1,12 @@
-from typing import List, Literal, Tuple
+from typing import List, Literal, Tuple, get_args
 
 ## Qué movimientos son inválidos?
 ## A: Izquierda, fila < 1, fila > n
 ## B: Abajo, columna < 1, columna > n
 ## Todos: Casilla ocupada
+
+Direccion = Literal["arriba", "abajo", "izquierda", "derecha"]
+DIRECCIONES: tuple[Direccion, ...] = get_args(Direccion)
 
 
 class Ficha:
@@ -12,9 +15,7 @@ class Ficha:
         self.pos_fila = pos_fila
         self.pos_columna = pos_columna
 
-    def posicion_destino(
-        self, direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"]
-    ) -> Tuple[int, int]:
+    def posicion_destino(self, direccion_movimiento: Direccion) -> Tuple[int, int]:
         match direccion_movimiento:
             case "arriba":
                 return (self.pos_fila - 1, self.pos_columna)
@@ -25,9 +26,7 @@ class Ficha:
             case "derecha":
                 return (self.pos_fila, self.pos_columna + 1)
 
-    def mover_ficha(
-        self, direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"]
-    ) -> None:
+    def mover_ficha(self, direccion_movimiento: Direccion) -> None:
         self.pos_fila, self.pos_columna = self.posicion_destino(direccion_movimiento)
 
     def __str__(self) -> str:
@@ -129,7 +128,7 @@ class Juego:
         jugador: Jugador,
         fila_ficha: int,
         columna_ficha: int,
-        direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"],
+        direccion_movimiento: Direccion,
     ):
         fila_ficha, columna_ficha = fila_ficha - 1, columna_ficha - 1
         ficha = jugador.get_ficha(fila_ficha, columna_ficha)
@@ -144,10 +143,7 @@ class Juego:
         self._update_tablero()
 
     def _debe_retirar_ficha(
-        self,
-        jugador: Jugador,
-        ficha: Ficha,
-        direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"],
+        self, jugador: Jugador, ficha: Ficha, direccion_movimiento: Direccion
     ) -> bool:
         fila_destino, columna_destino = ficha.posicion_destino(direccion_movimiento)
 
@@ -165,10 +161,7 @@ class Juego:
         return True
 
     def _es_movimiento_valido(
-        self,
-        jugador: Jugador,
-        ficha: Ficha,
-        direccion_movimiento: Literal["arriba", "abajo", "izquierda", "derecha"],
+        self, jugador: Jugador, ficha: Ficha, direccion_movimiento: Direccion
     ) -> bool:
         if not jugador.tiene_ficha(ficha):
             return False
@@ -201,6 +194,13 @@ class Juego:
             return False
 
         return True
+
+    def _existen_movimiento_validos(self, jugador: Jugador) -> bool:
+        for ficha in jugador.fichas:
+            for direccion in DIRECCIONES:
+                if self._es_movimiento_valido(jugador, ficha, direccion):
+                    return True
+        return False
 
     def __str__(self) -> str:
         out = "  "
